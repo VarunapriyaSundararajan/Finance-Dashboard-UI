@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Aurum — Finance Dashboard</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<script>
+tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      fontFamily: {
+        display: ['Playfair Display', 'serif'],
+        sans: ['Outfit', 'sans-serif'],
+      },
+      colors: {
+        gold: {
+          50:  '#fdf8ee',
+          100: '#f9edcc',
+          200: '#f2d88e',
+          300: '#e8c06a',
+          400: '#d4a043',
+          500: '#c4903a',
+          600: '#a67530',
+          700: '#845c25',
+          800: '#634519',
+          900: '#3d2a0c',
+        },
+        ink: {
+          50:  '#f0f1f5',
+          100: '#dde0ea',
+          200: '#bcc2d5',
+          300: '#96a0bc',
+          400: '#6e7a99',
+          500: '#4e5a7e',
+          600: '#3a4467',
+          700: '#283050',
+          800: '#1a2040',
+          900: '#0f1428',
+          950: '#080c1a',
+        }
+      },
+      animation: {
+        'fade-up': 'fadeUp 0.4s ease both',
+        'fade-in': 'fadeIn 0.3s ease both',
+        'slide-in': 'slideIn 0.3s ease both',
+      },
+      keyframes: {
+        fadeUp: { from: { opacity: 0, transform: 'translateY(16px)' }, to: { opacity: 1, transform: 'translateY(0)' } },
+        fadeIn: { from: { opacity: 0 }, to: { opacity: 1 } },
+        slideIn: { from: { transform: 'translateX(100%)', opacity: 0 }, to: { transform: 'translateX(0)', opacity: 1 } },
+      }
+    }
+  }
+}
+</script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Outfit', sans-serif; }
+  ::-webkit-scrollbar { width: 4px; height: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 99px; }
+  .dark ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(196,144,58,0.4); }
+  .gold-text { background: linear-gradient(135deg, #e8c06a, #c4903a); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+  .gold-border { border-image: linear-gradient(135deg, #e8c06a, #c4903a) 1; }
+  .chart-container { position: relative; }
+</style>
+</head>
+<body class="dark">
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect, useRef, useCallback, useMemo, createContext, useContext } = React;
+
+// ─── CONTEXT ────────────────────────────────────────────────────────────────
+const AppContext = createContext();
+
+// ─── MOCK DATA ───────────────────────────────────────────────────────────────
+const MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+const CATEGORY_META = {
+  Salary:        { icon: '💼', color: 'bg-emerald-500/15 text-emerald-400', bar: '#4eca8b' },
+  Freelance:     { icon: '💻', color: 'bg-blue-500/15 text-blue-400',    bar: '#5b9cf6' },
+  Investment:    { icon: '📈', color: 'bg-amber-500/15 text-amber-400',  bar: '#c4903a' },
+  Food:          { icon: '🍜', color: 'bg-orange-500/15 text-orange-400', bar: '#fb923c' },
+  Housing:       { icon: '🏠', color: 'bg-violet-500/15 text-violet-400', bar: '#8b5cf6' },
+  Transport:     { icon: '🚇', color: 'bg-sky-500/15 text-sky-400',      bar: '#38bdf8' },
+  Health:        { icon: '💊', color: 'bg-pink-500/15 text-pink-400',    bar: '#ec4899' },
+  Entertainment: { icon: '🎬', color: 'bg-teal-500/15 text-teal-400',   bar: '#14b8a6' },
+  Shopping:      { icon: '🛍', color: 'bg-yellow-500/15 text-yellow-400', bar: '#eab308' },
+  Utilities:     { icon: '💡', color: 'bg-zinc-500/15 text-zinc-400',   bar: '#a1a1aa' },
+  Education:     { icon: '📚', color: 'bg-indigo-500/15 text-indigo-400', bar: '#6366f1' },
+  Other:         { icon: '◈',  color: 'bg-slate-500/15 text-slate-400',  bar: '#94a3b8' },
+};
+
+const SEED_TRANSACTIONS = [
+  {id:1, date:'2025-11-03', description:'Zomato Order', category:'Food', type:'expense', amount:1240},
+  {id:2, date:'2025-11-05', description:'Salary Credit', category:'Salary', type:'income', amount:95000},
+  {id:3, date:'2025-11-08', description:'Metro Recharge', category:'Transport', type:'expense', amount:500},
+  {id:4, date:'2025-11-12', description:'Netflix', category:'Entertainment', type:'expense', amount:649},
+  {id:5, date:'2025-11-15', description:'Amazon Shopping', category:'Shopping', type:'expense', amount:4300},
+  {id:6, date:'2025-11-18', description:'Electricity Bill', category:'Utilities', type:'expense', amount:1800},
+  {id:7, date:'2025-11-20', description:'Freelance Project', category:'Freelance', type:'income', amount:18000},
+  {id:8, date:'2025-11-25', description:'Gym Membership', category:'Health', type:'expense', amount:2500},
+  {id:9, date:'2025-11-28', description:'Stock Dividend', category:'Investment', type:'income', amount:3200},
+  {id:10,date:'2025-12-01', description:'Rent Payment', category:'Housing', type:'expense', amount:18000},
+  {id:11,date:'2025-12-05', description:'Salary Credit', category:'Salary', type:'income', amount:95000},
+  {id:12,date:'2025-12-07', description:'Swiggy Order', category:'Food', type:'expense', amount:890},
+  {id:13,date:'2025-12-10', description:'Udemy Course', category:'Education', type:'expense', amount:1199},
+  {id:14,date:'2025-12-14', description:'Ola Cab', category:'Transport', type:'expense', amount:320},
+  {id:15,date:'2025-12-16', description:'Freelance Payment', category:'Freelance', type:'income', amount:22000},
+  {id:16,date:'2025-12-20', description:'Christmas Shopping', category:'Shopping', type:'expense', amount:6500},
+  {id:17,date:'2025-12-22', description:'Doctor Visit', category:'Health', type:'expense', amount:1500},
+  {id:18,date:'2025-12-28', description:'SIP Investment', category:'Investment', type:'expense', amount:5000},
+  {id:19,date:'2026-01-02', description:'Rent Payment', category:'Housing', type:'expense', amount:18000},
+  {id:20,date:'2026-01-05', description:'Salary Credit', category:'Salary', type:'income', amount:95000},
+  {id:21,date:'2026-01-08', description:'Blinkit Groceries', category:'Food', type:'expense', amount:2100},
+  {id:22,date:'2026-01-10', description:'Petrol', category:'Transport', type:'expense', amount:1800},
+  {id:23,date:'2026-01-14', description:'Internet Bill', category:'Utilities', type:'expense', amount:999},
+  {id:24,date:'2026-01-17', description:'Movie Tickets', category:'Entertainment', type:'expense', amount:780},
+  {id:25,date:'2026-01-20', description:'Freelance Project', category:'Freelance', type:'income', amount:25000},
+  {id:26,date:'2026-01-23', description:'Pharmacy', category:'Health', type:'expense', amount:650},
+  {id:27,date:'2026-01-28', description:'Dividend', category:'Investment', type:'income', amount:4100},
+  {id:28,date:'2026-02-01', description:'Rent Payment', category:'Housing', type:'expense', amount:18000},
+  {id:29,date:'2026-02-05', description:'Salary Credit', category:'Salary', type:'income', amount:98000},
+  {id:30,date:'2026-02-07', description:'Restaurant Dinner', category:'Food', type:'expense', amount:3200},
+  {id:31,date:'2026-02-10', description:'Spotify', category:'Entertainment', type:'expense', amount:119},
+  {id:32,date:'2026-02-12', description:'Clothes Shopping', category:'Shopping', type:'expense', amount:5500},
+  {id:33,date:'2026-02-15', description:'Freelance Payment', category:'Freelance', type:'income', amount:15000},
+  {id:34,date:'2026-02-18', description:'Auto Rickshaw', category:'Transport', type:'expense', amount:240},
+  {id:35,date:'2026-02-22', description:'Water Bill', category:'Utilities', type:'expense', amount:600},
+  {id:36,date:'2026-02-25', description:'SIP Investment', category:'Investment', type:'expense', amount:5000},
+  {id:37,date:'2026-03-01', description:'Rent Payment', category:'Housing', type:'expense', amount:18000},
+  {id:38,date:'2026-03-05', description:'Salary Credit', category:'Salary', type:'income', amount:98000},
+  {id:39,date:'2026-03-08', description:'Zomato Pro', category:'Food', type:'expense', amount:1699},
+  {id:40,date:'2026-03-10', description:'Flight Tickets', category:'Transport', type:'expense', amount:8500},
+  {id:41,date:'2026-03-12', description:'Freelance Project', category:'Freelance', type:'income', amount:30000},
+  {id:42,date:'2026-03-15', description:'Book Purchase', category:'Education', type:'expense', amount:799},
+  {id:43,date:'2026-03-18', description:'Electricity Bill', category:'Utilities', type:'expense', amount:2200},
+  {id:44,date:'2026-03-22', description:'Yoga Classes', category:'Health', type:'expense', amount:3000},
+  {id:45,date:'2026-03-25', description:'Stock Dividend', category:'Investment', type:'income', amount:5600},
+  {id:46,date:'2026-03-28', description:'Weekend Getaway', category:'Entertainment', type:'expense', amount:9500},
+  {id:47,date:'2026-04-01', description:'Rent Payment', category:'Housing', type:'expense', amount:18000},
+  {id:48,date:'2026-04-02', description:'Salary Credit', category:'Salary', type:'income', amount:98000},
+  {id:49,date:'2026-04-03', description:'Grocery Shopping', category:'Food', type:'expense', amount:2800},
+  {id:50,date:'2026-04-04', description:'Metro Pass', category:'Transport', type:'expense', amount:1200},
+];
+
+// ─── HELPERS ─────────────────────────────────────────────────────────────────
+const fmt = n => '₹' + Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 0 });
+const fmtDate = d => { const [y,m,day] = d.split('-'); return `${day} ${MONTHS_SHORT[+m-1]} ${y}`; };
+const storage = {
+  load: () => { try { const d = localStorage.getItem('aurum_v2'); return d ? JSON.parse(d) : null; } catch { return null; } },
+  save: data => { try { localStorage.setItem('aurum_v2', JSON.stringify(data)); } catch {} },
+};
+
+// ─── TOAST ───────────────────────────────────────────────────────────────────
+function Toast({ toasts, remove }) {
+  return (
+    <div className="fixed bottom-6 right-6 z-[999] flex flex-col gap-2 pointer-events-none">
+      {toasts.map(t => (
+        <div key={t.id} className="animate-slide-in pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl border text-sm max-w-xs shadow-2xl
+          bg-ink-800 border-ink-600 dark:bg-ink-800 dark:border-ink-600"
+          style={{borderLeft: `3px solid ${t.type==='success'?'#4eca8b':t.type==='error'?'#e05c6e':'#c4903a'}`}}>
+          <span className="text-base">{t.type==='success'?'✓':t.type==='error'?'✕':'◈'}</span>
+          <span className="text-ink-100">{t.msg}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ─── CATEGORY BADGE ──────────────────────────────────────────────────────────
+function CategoryBadge({ category }) {
+  const meta = CATEGORY_META[category] || CATEGORY_META.Other;
+  return (
+    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${meta.color}`}>
+      {meta.icon} {category}
+    </span>
+  );
+}
+
+// ─── SUMMARY CARD ────────────────────────────────────────────────────────────
+function SummaryCard({ label, value, sub, icon, accent, delay=0 }) {
+  const accents = {
+    gold: 'from-gold-400/20 to-transparent border-gold-500/20 hover:border-gold-400/40',
+    green: 'from-emerald-500/10 to-transparent border-emerald-500/20 hover:border-emerald-400/40',
+    red: 'from-red-500/10 to-transparent border-red-500/20 hover:border-red-400/40',
+    blue: 'from-blue-500/10 to-transparent border-blue-500/20 hover:border-blue-400/40',
+  };
+  const iconBg = { gold:'bg-gold-500/15 text-gold-400', green:'bg-emerald-500/15 text-emerald-400', red:'bg-red-500/15 text-red-400', blue:'bg-blue-500/15 text-blue-400' };
+  return (
+    <div className={`animate-fade-up relative overflow-hidden rounded-2xl border bg-gradient-to-br p-5 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl cursor-default
+      dark:bg-ink-800 ${accents[accent]}`}
+      style={{animationDelay:`${delay}ms`}}>
+      <div className={`absolute top-4 right-4 w-9 h-9 rounded-xl flex items-center justify-center text-lg ${iconBg[accent]}`}>{icon}</div>
+      <div className="text-xs uppercase tracking-widest text-ink-400 mb-2">{label}</div>
+      <div className="font-display text-3xl font-semibold tracking-tight mb-2 text-ink-50">{value}</div>
+      {sub && <div className="text-xs text-ink-400">{sub}</div>}
+    </div>
+  );
+}
+
+// ─── LINE CHART ──────────────────────────────────────────────────────────────
+function LineChart({ transactions, dark }) {
+  const canvasRef = useRef(null);
+  const chartRef = useRef(null);
+
+  useEffect(() => {
+    const monthly = {};
+    [...transactions].sort((a,b)=>a.date.localeCompare(b.date)).forEach(t => {
+      const [y,m] = t.date.split('-');
+      const key = `${y}-${m}`;
+      if (!monthly[key]) monthly[key] = 0;
+      monthly[key] += t.type === 'income' ? t.amount : -t.amount;
+    });
+    let running = 0;
+    const keys = Object.keys(monthly).sort().slice(-6);
+    const cumulativeMap = {};
+    Object.keys(monthly).sort().forEach(k => { running += monthly[k]; cumulativeMap[k] = running; });
+    const data = keys.map(k => cumulativeMap[k]);
+    const labels = keys.map(k => { const [y,m] = k.split('-'); return `${MONTHS_SHORT[+m-1]} '${y.slice(2)}`; });
+    const grid = dark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.06)';
+    const textColor = dark ? '#6e7a99' : '#6b7280';
+    if (chartRef.current) chartRef.current.destroy();
+    chartRef.current = new Chart(canvasRef.current, {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [{
+          label: 'Balance', data,
+          borderColor: '#c4903a',
+          backgroundColor: 'rgba(196,144,58,0.08)',
+          fill: true, tension: 0.4,
+          pointBackgroundColor: '#c4903a',
+          pointRadius: 4, pointHoverRadius: 6, borderWidth: 2,
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: dark ? '#1a2040' : '#ffffff',
+            titleColor: dark ? '#f0f1f5' : '#111827',
+            bodyColor: '#c4903a',
+            borderColor: 'rgba(196,144,58,0.3)', borderWidth: 1,
+            callbacks: { label: ctx => ' ' + fmt(ctx.raw) }
+          }
+        },
+        scales: {
+          x: { grid:{color:grid}, ticks:{color:textColor,font:{size:11,family:'Outfit'}} },
+          y: { grid:{color:grid}, ticks:{color:textColor,font:{size:11,family:'Outfit'},callback:v=>'₹'+Math.round(v/1000)+'k'} }
+        }
+      }
+    });
+    return () => { if (chartRef.current) chartRef.current.destroy(); };
+  }, [transactions, dark]);
+
+  return <canvas ref={canvasRef} />;
+}
+
+// ─── DOUGHNUT CHART ──────────────────────────────────────────────────────────
+function DoughnutChart({ transactions, dark }) {
+  const canvasRef = useRef(null);
+  const chartRef = useRef(null);
+
+  useEffect(() => {
+    const now = new Date();
+    const thisMonth = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+    const cats = {};
+    transactions.filter(t => t.type==='expense' && t.date.startsWith(thisMonth))
+      .forEach(t => { cats[t.category] = (cats[t.category]||0) + t.amount; });
+    const sorted = Object.entries(cats).sort((a,b)=>b[1]-a[1]).slice(0,6);
+    if (!sorted.length) return;
+    if (chartRef.current) chartRef.current.destroy();
+    chartRef.current = new Chart(canvasRef.current, {
+      type: 'doughnut',
+      data: {
+        labels: sorted.map(([k])=>k),
+        datasets: [{ data: sorted.map(([,v])=>v), backgroundColor: sorted.map(([k])=>CATEGORY_META[k]?.bar||'#94a3b8'), borderWidth: 0, hoverOffset: 5 }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, cutout: '70%',
+        plugins: {
+          legend: { position:'right', labels:{ color: dark?'#6e7a99':'#6b7280', font:{size:11,family:'Outfit'}, boxWidth:10, padding:10 } },
+          tooltip: {
+            backgroundColor: dark?'#1a2040':'#ffffff',
+            titleColor: dark?'#f0f1f5':'#111827',
+            bodyColor: dark?'#6e7a99':'#6b7280',
+            borderColor:'rgba(196,144,58,0.3)', borderWidth:1,
+            callbacks:{label:ctx=>` ${ctx.label}: ${fmt(ctx.raw)}`}
+          }
+        }
+      }
+    });
+    return () => { if (chartRef.current) chartRef.current.destroy(); };
+  }, [transactions, dark]);
+
+  return <canvas ref={canvasRef} />;
+}
+
+// ─── BAR CHART ───────────────────────────────────────────────────────────────
+function BarChart({ transactions, dark }) {
+  const canvasRef = useRef(null);
+  const chartRef = useRef(null);
+
+  useEffect(() => {
+    const monthly = {};
+    transactions.forEach(t => {
+      const [y,m] = t.date.split('-');
+      const key = `${y}-${m}`;
+      if (!monthly[key]) monthly[key] = {income:0, expense:0};
+      if (t.type==='income') monthly[key].income += t.amount;
+      else monthly[key].expense += t.amount;
+    });
+    const keys = Object.keys(monthly).sort().slice(-6);
+    const labels = keys.map(k => { const[y,m]=k.split('-'); return `${MONTHS_SHORT[+m-1]} '${y.slice(2)}`; });
+    const grid = dark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.06)';
+    const textColor = dark ? '#6e7a99' : '#6b7280';
+    if (chartRef.current) chartRef.current.destroy();
+    chartRef.current = new Chart(canvasRef.current, {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [
+          { label:'Income', data: keys.map(k=>monthly[k]?.income||0), backgroundColor:'rgba(78,202,139,0.75)', borderRadius:5, borderSkipped:false },
+          { label:'Expenses', data: keys.map(k=>monthly[k]?.expense||0), backgroundColor:'rgba(224,92,110,0.75)', borderRadius:5, borderSkipped:false },
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { labels:{ color:textColor, font:{size:11,family:'Outfit'}, boxWidth:12, padding:16 } },
+          tooltip: {
+            backgroundColor: dark?'#1a2040':'#ffffff',
+            titleColor: dark?'#f0f1f5':'#111827',
+            bodyColor: dark?'#6e7a99':'#6b7280',
+            borderColor:'rgba(196,144,58,0.3)', borderWidth:1,
+            callbacks:{label:ctx=>` ${ctx.dataset.label}: ${fmt(ctx.raw)}`}
+          }
+        },
+        scales: {
+          x:{grid:{color:grid}, ticks:{color:textColor,font:{size:11,family:'Outfit'}}},
+          y:{grid:{color:grid}, ticks:{color:textColor,font:{size:11,family:'Outfit'},callback:v=>'₹'+Math.round(v/1000)+'k'}}
+        }
+      }
+    });
+    return () => { if (chartRef.current) chartRef.current.destroy(); };
+  }, [transactions, dark]);
+
+  return <canvas ref={canvasRef} />;
+}
+
+// ─── MODAL ───────────────────────────────────────────────────────────────────
+function Modal({ editTx, onClose, onSave }) {
+  const today = new Date().toISOString().slice(0,10);
+  const [form, setForm] = useState(editTx || { date:today, amount:'', description:'', category:'Food', type:'expense' });
+  const set = (k,v) => setForm(p => ({...p,[k]:v}));
+
+  const handleSave = () => {
+    if (!form.date || !form.amount || !form.description) return;
+    onSave({ ...form, amount: parseFloat(form.amount) });
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm animate-fade-in px-4">
+      <div className="w-full max-w-md rounded-2xl border border-ink-600 bg-ink-800 p-7 animate-fade-up shadow-2xl">
+        <h2 className="font-display text-2xl font-light mb-6 text-ink-50">{editTx ? 'Edit' : 'Add'} Transaction</h2>
+        <div className="grid grid-cols-2 gap-4 mb-4">
+          <div>
+            <label className="block text-[10px] uppercase tracking-widest text-ink-400 mb-1.5">Date</label>
+            <input type="date" value={form.date} onChange={e=>set('date',e.target.value)}
+              className="w-full bg-ink-900 border border-ink-600 rounded-lg px-3 py-2.5 text-sm text-ink-100 outline-none focus:border-gold-500 transition-colors"/>
+          </div>
+          <div>
+            <label className="block text-[10px] uppercase tracking-widest text-ink-400 mb-1.5">Amount (₹)</label>
+            <input type="number" value={form.amount} onChange={e=>set('amount',e.target.value)} placeholder="0.00"
+              className="w-full bg-ink-900 border border-ink-600 rounded-lg px-3 py-2.5 text-sm text-ink-100 outline-none focus:border-gold-500 transition-colors"/>
+          </div>
+        </div>
+        <div className="mb-4">
+          <label className="block text-[10px] uppercase tracking-widest text-ink-400 mb-1.5">Description</label>
+          <input type="text" value={form.description} onChange={e=>set('description',e.target.value)} placeholder="Transaction description"
+            className="w-full bg-ink-900 border border-ink-600 rounded-lg px-3 py-2.5 text-sm text-ink-100 outline-none focus:border-gold-500 transition-colors"/>
+        </div>
+        <div className="grid grid-cols-2 gap-4 mb-6">
+          <div>
+            <label className="block text-[10px] uppercase tracking-widest text-ink-400 mb-1.5">Category</label>
+            <select value={form.category} onChange={e=>set('category',e.target.value)}
+              className="w-full bg-ink-900 border border-ink-600 rounded-lg px-3 py-2.5 text-sm text-ink-100 outline-none focus:border-gold-500 transition-colors">
+              {Object.keys(CATEGORY_META).map(c=><option key={c}>{c}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="block text-[10px] uppercase tracking-widest text-ink-400 mb-1.5">Type</label>
+            <select value={form.type} onChange={e=>set('type',e.target.value)}
+              className="w-full bg-ink-900 border border-ink-600 rounded-lg px-3 py-2.5 text-sm text-ink-100 outline-none focus:border-gold-500 transition-colors">
+              <option value="income">Income</option>
+              <option value="expense">Expense</option>
+            </select>
+          </div>
+        </div>
+        <div className="flex justify-end gap-3">
+          <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm border border-ink-600 text-ink-300 hover:border-ink-400 transition-colors">Cancel</button>
+          <button onClick={handleSave} className="px-5 py-2 rounded-lg text-sm font-medium bg-gradient-to-r from-gold-400 to-gold-500 text-ink-950 hover:opacity-90 transition-opacity">
+            Save
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── OVERVIEW PAGE ───────────────────────────────────────────────────────────
+function OverviewPage({ transactions, dark }) {
+  const totalIncome = useMemo(() => transactions.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0), [transactions]);
+  const totalExpense = useMemo(() => transactions.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0), [transactions]);
+  const balance = totalIncome - totalExpense;
+
+  const now = new Date();
+  const thisMonth = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+  const prevDate = new Date(now.getFullYear(), now.getMonth()-1, 1);
+  const prevMonth = `${prevDate.getFullYear()}-${String(prevDate.getMonth()+1).padStart(2,'0')}`;
+  const thisInc = transactions.filter(t=>t.type==='income'&&t.date.startsWith(thisMonth)).reduce((s,t)=>s+t.amount,0);
+  const thisExp = transactions.filter(t=>t.type==='expense'&&t.date.startsWith(thisMonth)).reduce((s,t)=>s+t.amount,0);
+  const prevExp = transactions.filter(t=>t.type==='expense'&&t.date.startsWith(prevMonth)).reduce((s,t)=>s+t.amount,0);
+  const expDelta = prevExp ? Math.round((thisExp-prevExp)/prevExp*100) : 0;
+
+  const monthly = useMemo(() => {
+    const m = {};
+    transactions.forEach(t => {
+      const [y,mo] = t.date.split('-');
+      const key = `${y}-${mo}`;
+      if (!m[key]) m[key] = {income:0,expense:0};
+      if (t.type==='income') m[key].income+=t.amount; else m[key].expense+=t.amount;
+    });
+    return m;
+  }, [transactions]);
+  const monthKeys = Object.keys(monthly).sort().slice(-4);
+
+  return (
+    <div className="animate-fade-up">
+      {/* Summary Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <SummaryCard label="Total Balance" value={fmt(balance)} icon="◈" accent="gold" delay={0}
+          sub={balance>=0?'Overall net positive':'Overall net negative'}/>
+        <SummaryCard label="Total Income" value={fmt(totalIncome)} icon="↑" accent="green" delay={60}/>
+        <SummaryCard label="Total Expenses" value={fmt(totalExpense)} icon="↓" accent="red" delay={120}
+          sub={expDelta!==0?`${expDelta>0?'+':''}${expDelta}% vs last month`:undefined}/>
+        <SummaryCard label="Apr Savings" value={fmt(thisInc-thisExp)} icon="★" accent="blue" delay={180}
+          sub="This month net"/>
+      </div>
+
+      {/* Charts Row */}
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 mb-6">
+        <div className="lg:col-span-3 rounded-2xl border border-ink-700 bg-ink-800 p-5">
+          <div className="text-sm font-medium text-ink-100 mb-0.5">Balance Trend</div>
+          <div className="text-xs text-ink-500 mb-4">Running balance · last 6 months</div>
+          <div className="h-52"><LineChart transactions={transactions} dark={dark}/></div>
+        </div>
+        <div className="lg:col-span-2 rounded-2xl border border-ink-700 bg-ink-800 p-5">
+          <div className="text-sm font-medium text-ink-100 mb-0.5">Spending Breakdown</div>
+          <div className="text-xs text-ink-500 mb-4">By category this month</div>
+          <div className="h-52"><DoughnutChart transactions={transactions} dark={dark}/></div>
+        </div>
+      </div>
+
+      {/* Monthly Summary */}
+      <div>
+        <h3 className="font-display text-lg font-light text-ink-100 mb-3">Monthly Summary</h3>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {monthKeys.map((key,i) => {
+            const [y,m] = key.split('-');
+            const {income,expense} = monthly[key];
+            const net = income - expense;
+            return (
+              <div key={key} className="rounded-xl border border-ink-700 bg-ink-800 p-4 hover:border-gold-500/30 transition-colors"
+                style={{animationDelay:`${i*60}ms`}}>
+                <div className="text-[10px] uppercase tracking-widest text-ink-500 mb-2">{MONTHS_SHORT[+m-1]} {y}</div>
+                <div className="text-xs text-emerald-400 mb-0.5">↑ {fmt(income)}</div>
+                <div className="text-xs text-red-400 mb-2">↓ {fmt(expense)}</div>
+                <div className={`font-display text-lg ${net>=0?'text-emerald-400':'text-red-400'}`}>{net>=0?'+':''}{fmt(net)}</div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── TRANSACTIONS PAGE ───────────────────────────────────────────────────────
+function TransactionsPage({ transactions, role, onAdd, onEdit, onDelete }) {
+  const [search, setSearch] = useState('');
+  const [catFilter, setCatFilter] = useState('');
+  const [typeFilter, setTypeFilter] = useState('');
+  const [monthFilter, setMonthFilter] = useState('');
+  const [sortField, setSortField] = useState('date');
+  const [sortDir, setSortDir] = useState('desc');
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 10;
+
+  const categories = useMemo(() => [...new Set(transactions.map(t=>t.category))].sort(), [transactions]);
+  const months = useMemo(() => [...new Set(transactions.map(t=>t.date.slice(0,7)))].sort().reverse(), [transactions]);
+
+  const filtered = useMemo(() => {
+    let arr = [...transactions];
+    if (search) { const q=search.toLowerCase(); arr=arr.filter(t=>t.description.toLowerCase().includes(q)||t.category.toLowerCase().includes(q)); }
+    if (catFilter) arr = arr.filter(t=>t.category===catFilter);
+    if (typeFilter) arr = arr.filter(t=>t.type===typeFilter);
+    if (monthFilter) arr = arr.filter(t=>t.date.startsWith(monthFilter));
+    arr.sort((a,b)=>{
+      let va=a[sortField], vb=b[sortField];
+      if (sortField==='amount') {va=+va; vb=+vb;}
+      return sortDir==='asc' ? (va<vb?-1:va>vb?1:0) : (va>vb?-1:va<vb?1:0);
+    });
+    return arr;
+  }, [transactions, search, catFilter, typeFilter, monthFilter, sortField, sortDir]);
+
+  const pages = Math.ceil(filtered.length / PAGE_SIZE) || 1;
+  const paged = filtered.slice((page-1)*PAGE_SIZE, page*PAGE_SIZE);
+
+  const sort = field => {
+    if (sortField===field) setSortDir(d=>d==='asc'?'desc':'asc');
+    else { setSortField(field); setSortDir('desc'); }
+    setPage(1);
+  };
+  const SortIcon = ({f}) => <span className={`ml-1 text-[10px] ${sortField===f?'text-gold-400':'text-ink-600'}`}>{sortField===f?(sortDir==='asc'?'↑':'↓'):'↕'}</span>;
+
+  const selectCls = "bg-ink-800 border border-ink-600 text-ink-200 text-sm rounded-lg px-3 py-2 outline-none focus:border-gold-500 transition-colors cursor-pointer";
+
+  return (
+    <div className="animate-fade-up">
+      {/* Controls */}
+      <div className="flex flex-wrap items-center gap-3 mb-5">
+        <div className="flex items-center gap-2 bg-ink-800 border border-ink-600 rounded-lg px-3 py-2 flex-1 min-w-[180px] max-w-xs focus-within:border-gold-500 transition-colors">
+          <span className="text-ink-500 text-sm">⌕</span>
+          <input value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}} placeholder="Search transactions…"
+            className="bg-transparent text-sm text-ink-100 placeholder-ink-500 outline-none w-full"/>
+        </div>
+        <select className={selectCls} value={catFilter} onChange={e=>{setCatFilter(e.target.value);setPage(1);}}>
+          <option value="">All Categories</option>
+          {categories.map(c=><option key={c}>{c}</option>)}
+        </select>
+        <select className={selectCls} value={typeFilter} onChange={e=>{setTypeFilter(e.target.value);setPage(1);}}>
+          <option value="">All Types</option>
+          <option value="income">Income</option>
+          <option value="expense">Expense</option>
+        </select>
+        <select className={selectCls} value={monthFilter} onChange={e=>{setMonthFilter(e.target.value);setPage(1);}}>
+          <option value="">All Months</option>
+          {months.map(m=>{const[y,mo]=m.split('-');return<option key={m} value={m}>{MONTHS_SHORT[+mo-1]} {y}</option>})}
+        </select>
+        {role==='admin' && (
+          <button onClick={onAdd}
+            className="ml-auto flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-gradient-to-r from-gold-400 to-gold-500 text-ink-950 hover:opacity-90 transition-opacity">
+            + Add Transaction
+          </button>
+        )}
+      </div>
+
+      {/* Table */}
+      <div className="rounded-2xl border border-ink-700 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse">
+            <thead>
+              <tr className="bg-ink-900 border-b border-ink-700">
+                {[['date','Date'],['description','Description'],['category','Category'],['type','Type'],['amount','Amount']].map(([f,l])=>(
+                  <th key={f} onClick={()=>sort(f)}
+                    className="px-4 py-3 text-left text-[10px] uppercase tracking-widest text-ink-500 font-medium cursor-pointer hover:text-ink-300 transition-colors whitespace-nowrap select-none">
+                    {l}<SortIcon f={f}/>
+                  </th>
+                ))}
+                {role==='admin' && <th className="px-4 py-3 text-left text-[10px] uppercase tracking-widest text-ink-500 font-medium">Actions</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {paged.length === 0 ? (
+                <tr><td colSpan={role==='admin'?6:5} className="py-16 text-center text-ink-500">
+                  <div className="text-3xl opacity-30 mb-3">⬡</div>
+                  <p className="text-sm">No transactions match your filters</p>
+                </td></tr>
+              ) : paged.map(t => (
+                <tr key={t.id} className="border-b border-ink-700/50 hover:bg-ink-800/50 transition-colors">
+                  <td className="px-4 py-3.5 text-xs text-ink-400 whitespace-nowrap">{fmtDate(t.date)}</td>
+                  <td className="px-4 py-3.5 text-sm text-ink-100">{t.description}</td>
+                  <td className="px-4 py-3.5"><CategoryBadge category={t.category}/></td>
+                  <td className="px-4 py-3.5">
+                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] uppercase tracking-wider font-medium ${t.type==='income'?'bg-emerald-500/15 text-emerald-400':'bg-red-500/15 text-red-400'}`}>
+                      {t.type}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <span className={`font-display text-base ${t.type==='income'?'text-emerald-400':'text-red-400'}`}>
+                      {t.type==='income'?'+':'-'}{fmt(t.amount)}
+                    </span>
+                  </td>
+                  {role==='admin' && (
+                    <td className="px-4 py-3.5">
+                      <div className="flex gap-2">
+                        <button onClick={()=>onEdit(t)} className="w-7 h-7 flex items-center justify-center rounded-lg bg-ink-700 border border-ink-600 text-xs text-ink-300 hover:border-gold-500/50 hover:text-gold-400 transition-colors">✎</button>
+                        <button onClick={()=>onDelete(t.id)} className="w-7 h-7 flex items-center justify-center rounded-lg bg-ink-700 border border-ink-600 text-xs text-ink-300 hover:border-red-500/50 hover:text-red-400 transition-colors">✕</button>
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {/* Pagination */}
+        {pages > 1 && (
+          <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-ink-700 bg-ink-900/50">
+            <span className="text-xs text-ink-500 mr-2">{(page-1)*PAGE_SIZE+1}–{Math.min(page*PAGE_SIZE,filtered.length)} of {filtered.length}</span>
+            <button onClick={()=>setPage(p=>Math.max(1,p-1))} disabled={page===1} className="w-8 h-8 flex items-center justify-center rounded-lg bg-ink-800 border border-ink-700 text-ink-400 text-sm disabled:opacity-40 hover:border-ink-500 transition-colors">‹</button>
+            {Array.from({length:pages},(_,i)=>i+1).filter(p=>p===1||p===pages||Math.abs(p-page)<=1).map((p,i,arr)=>(
+              <React.Fragment key={p}>
+                {i>0&&arr[i-1]!==p-1&&<span className="text-ink-600 text-xs px-1">…</span>}
+                <button onClick={()=>setPage(p)} className={`w-8 h-8 flex items-center justify-center rounded-lg text-sm border transition-colors ${p===page?'border-gold-500/50 text-gold-400 bg-gold-500/10':'border-ink-700 bg-ink-800 text-ink-400 hover:border-ink-500'}`}>{p}</button>
+              </React.Fragment>
+            ))}
+            <button onClick={()=>setPage(p=>Math.min(pages,p+1))} disabled={page===pages} className="w-8 h-8 flex items-center justify-center rounded-lg bg-ink-800 border border-ink-700 text-ink-400 text-sm disabled:opacity-40 hover:border-ink-500 transition-colors">›</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── INSIGHTS PAGE ───────────────────────────────────────────────────────────
+function InsightsPage({ transactions, dark }) {
+  const expenses = transactions.filter(t=>t.type==='expense');
+  const incomes = transactions.filter(t=>t.type==='income');
+  const totalExp = expenses.reduce((s,t)=>s+t.amount,0);
+  const totalInc = incomes.reduce((s,t)=>s+t.amount,0);
+  const savingsRate = totalInc ? Math.round((totalInc-totalExp)/totalInc*100) : 0;
+
+  const cats = useMemo(() => {
+    const c = {};
+    expenses.forEach(t=>{c[t.category]=(c[t.category]||0)+t.amount});
+    return Object.entries(c).sort((a,b)=>b[1]-a[1]);
+  }, [expenses]);
+
+  const monthly = useMemo(() => {
+    const m = {};
+    transactions.forEach(t=>{
+      const [y,mo]=t.date.split('-'); const key=`${y}-${mo}`;
+      if(!m[key]) m[key]={income:0,expense:0};
+      if(t.type==='income') m[key].income+=t.amount; else m[key].expense+=t.amount;
+    });
+    return m;
+  }, [transactions]);
+
+  const monthKeys = Object.keys(monthly).sort();
+  const lastTwo = monthKeys.slice(-2);
+  const curr = monthly[lastTwo[1]]||{income:0,expense:0};
+  const prev = monthly[lastTwo[0]]||{income:0,expense:0};
+  const expChange = prev.expense ? Math.round((curr.expense-prev.expense)/prev.expense*100) : 0;
+  const biggest = expenses.reduce((m,t)=>t.amount>m.amount?t:m, expenses[0]||{amount:0,description:'N/A'});
+  const topCat = cats[0];
+  const maxExp = cats[0]?.[1] || 1;
+
+  const insights = [
+    { icon:'🏆', label:'Top Category', value: topCat?topCat[0]:'N/A', desc: topCat?`${fmt(topCat[1])} · ${Math.round(topCat[1]/totalExp*100)}% of total`:'No data' },
+    { icon:'💰', label:'Savings Rate', value:`${savingsRate}%`, desc: savingsRate>=20?'Excellent savings habit!':savingsRate>=10?'Good — aim for 20%+':'Consider cutting expenses' },
+    { icon:'📅', label:'MoM Expenses', value:`${expChange>=0?'+':''}${expChange}%`, desc:`Current: ${fmt(curr.expense)} · Previous: ${fmt(prev.expense)}` },
+    { icon:'💸', label:'Biggest Expense', value: biggest.description||'N/A', desc: biggest.amount?`${fmt(biggest.amount)} · ${biggest.category}`:'No data' },
+    { icon:'📊', label:'Total Savings', value: fmt(totalInc-totalExp), desc:`Income ${fmt(totalInc)} – Expenses ${fmt(totalExp)}` },
+    { icon:'📈', label:'Avg Monthly Income', value: fmt(totalInc/(monthKeys.length||1)), desc:`Across ${monthKeys.length} recorded months` },
+  ];
+
+  const BAR_COLORS = ['#c4903a','#4eca8b','#5b9cf6','#e05c6e','#a78bfa','#14b8a6','#fb923c','#ec4899'];
+
+  return (
+    <div className="animate-fade-up space-y-6">
+      {/* Insight Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        {insights.map((ins,i) => (
+          <div key={i} className="relative rounded-2xl border border-ink-700 bg-ink-800 p-5 overflow-hidden hover:border-gold-500/30 transition-colors"
+            style={{animationDelay:`${i*50}ms`}}>
+            <div className="absolute top-0 left-0 w-0.5 h-full bg-gradient-to-b from-gold-400 to-transparent"/>
+            <div className="text-2xl mb-2">{ins.icon}</div>
+            <div className="text-[10px] uppercase tracking-widest text-ink-500 mb-1">{ins.label}</div>
+            <div className="font-display text-xl text-ink-50 mb-1">{ins.value}</div>
+            <div className="text-xs text-ink-400 leading-relaxed">{ins.desc}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* Spending Bars */}
+      <div className="rounded-2xl border border-ink-700 bg-ink-800 p-6">
+        <div className="text-sm font-medium text-ink-100 mb-0.5">Top Spending Categories</div>
+        <div className="text-xs text-ink-500 mb-5">All-time breakdown</div>
+        <div className="space-y-3.5">
+          {cats.map(([cat,amt],i) => (
+            <div key={cat} className="flex items-center gap-3">
+              <div className="text-xs text-ink-400 w-28 flex-shrink-0 flex items-center gap-1.5">
+                <span>{CATEGORY_META[cat]?.icon||'◈'}</span>{cat}
+              </div>
+              <div className="flex-1 h-1.5 bg-ink-700 rounded-full overflow-hidden">
+                <div className="h-full rounded-full transition-all duration-700" style={{width:`${amt/maxExp*100}%`,background:BAR_COLORS[i%BAR_COLORS.length]}}/>
+              </div>
+              <div className="text-xs text-ink-500 w-8 text-right">{Math.round(amt/totalExp*100)}%</div>
+              <div className="font-display text-sm text-ink-200 w-24 text-right">{fmt(amt)}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Bar Chart */}
+      <div className="rounded-2xl border border-ink-700 bg-ink-800 p-6">
+        <div className="text-sm font-medium text-ink-100 mb-0.5">Income vs Expenses</div>
+        <div className="text-xs text-ink-500 mb-4">Monthly comparison · last 6 months</div>
+        <div className="h-64"><BarChart transactions={transactions} dark={dark}/></div>
+      </div>
+    </div>
+  );
+}
+
+// ─── SIDEBAR ─────────────────────────────────────────────────────────────────
+function Sidebar({ page, setPage, role, setRole, mobileOpen, setMobileOpen }) {
+  const nav = [
+    { id:'overview', label:'Overview', icon:'⬡' },
+    { id:'transactions', label:'Transactions', icon:'⇄' },
+    { id:'insights', label:'Insights', icon:'◈' },
+  ];
+  return (
+    <>
+      {/* Overlay */}
+      {mobileOpen && <div className="fixed inset-0 bg-black/60 z-40 lg:hidden" onClick={()=>setMobileOpen(false)}/>}
+      <aside className={`fixed top-0 left-0 h-full w-60 flex flex-col border-r border-ink-700 bg-ink-900 z-50 transition-transform duration-300
+        ${mobileOpen?'translate-x-0':'-translate-x-full'} lg:translate-x-0`}>
+        {/* Logo */}
+        <div className="flex items-center gap-3 px-6 py-7 border-b border-ink-700">
+          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-gold-400 to-gold-600 flex items-center justify-center font-display text-lg font-bold text-ink-950">A</div>
+          <span className="font-display text-xl text-ink-50 tracking-wide">Aurum</span>
+        </div>
+        {/* Nav */}
+        <nav className="flex-1 px-3 py-5 space-y-1">
+          <p className="text-[10px] uppercase tracking-widest text-ink-600 px-3 mb-2">Main</p>
+          {nav.map(n => (
+            <button key={n.id} onClick={()=>{setPage(n.id);setMobileOpen(false);}}
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-all duration-200
+                ${page===n.id?'bg-gold-500/10 text-gold-400 border border-gold-500/20':'text-ink-400 hover:bg-ink-800 hover:text-ink-200'}`}>
+              <span className="text-base">{n.icon}</span>{n.label}
+            </button>
+          ))}
+        </nav>
+        {/* Role */}
+        <div className="p-4 border-t border-ink-700">
+          <p className="text-[10px] uppercase tracking-widest text-ink-600 mb-2 px-1">Role</p>
+          <select value={role} onChange={e=>setRole(e.target.value)}
+            className="w-full bg-ink-800 border border-ink-700 rounded-lg px-3 py-2 text-sm text-ink-200 outline-none focus:border-gold-500 transition-colors cursor-pointer mb-2">
+            <option value="viewer">Viewer</option>
+            <option value="admin">Admin</option>
+          </select>
+          <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium ${role==='admin'?'bg-gold-500/15 text-gold-400':'bg-blue-500/15 text-blue-400'}`}>
+            <span className="text-[8px]">●</span>{role==='admin'?'Admin mode':'Viewer mode'}
+          </div>
+        </div>
+      </aside>
+    </>
+  );
+}
+
+// ─── ROOT APP ────────────────────────────────────────────────────────────────
+function App() {
+  const [transactions, setTransactions] = useState(() => storage.load() || SEED_TRANSACTIONS);
+  const [nextId, setNextId] = useState(51);
+  const [role, setRole] = useState('viewer');
+  const [dark, setDark] = useState(true);
+  const [page, setPage] = useState('overview');
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [modal, setModal] = useState(null); // null | {mode:'add'} | {mode:'edit', tx}
+  const [toasts, setToasts] = useState([]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', dark);
+  }, [dark]);
+
+  const addToast = useCallback((msg, type='info') => {
+    const id = Date.now();
+    setToasts(t => [...t, {id,msg,type}]);
+    setTimeout(() => setToasts(t => t.filter(x=>x.id!==id)), 3500);
+  }, []);
+
+  const handleRoleChange = useCallback(r => {
+    setRole(r);
+    addToast(r==='admin'?'Admin mode — full access':'Viewer mode — read only', 'info');
+  }, [addToast]);
+
+  const handleSave = useCallback(form => {
+    if (modal?.mode==='edit') {
+      setTransactions(prev => prev.map(t => t.id===modal.tx.id ? {...t,...form} : t));
+      addToast('Transaction updated', 'success');
+    } else {
+      const newTx = { ...form, id: nextId };
+      setNextId(n=>n+1);
+      setTransactions(prev => [newTx, ...prev]);
+      addToast('Transaction added', 'success');
+    }
+    setModal(null);
+    storage.save(transactions);
+  }, [modal, nextId, addToast, transactions]);
+
+  useEffect(() => { storage.save(transactions); }, [transactions]);
+
+  const handleDelete = useCallback(id => {
+    if (!confirm('Delete this transaction?')) return;
+    setTransactions(prev => prev.filter(t=>t.id!==id));
+    addToast('Transaction deleted', 'info');
+  }, [addToast]);
+
+  const exportCSV = () => {
+    if (role!=='admin') { addToast('Admin access required','error'); return; }
+    const rows = [['Date','Description','Category','Type','Amount'], ...transactions.map(t=>[t.date,`"${t.description}"`,t.category,t.type,t.amount])];
+    const csv = rows.map(r=>r.join(',')).join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+    a.download = 'aurum_transactions.csv'; a.click();
+    addToast('CSV exported','success');
+  };
+
+  const pageTitles = { overview:['Financial Overview','Your wealth at a glance · April 2026'], transactions:['All Transactions','Filter, sort & manage your records'], insights:['Spending Insights','Patterns from your financial data'] };
+  const [title, subtitle] = pageTitles[page];
+
+  return (
+    <div className={`min-h-screen ${dark?'bg-ink-950 text-ink-50':'bg-slate-50 text-slate-900'} flex`}>
+      <Sidebar page={page} setPage={setPage} role={role} setRole={handleRoleChange} mobileOpen={mobileOpen} setMobileOpen={setMobileOpen}/>
+
+      {/* Main */}
+      <div className="flex-1 flex flex-col lg:ml-60 min-h-screen">
+        {/* Topbar */}
+        <header className={`sticky top-0 z-30 flex items-center justify-between px-6 py-4 border-b ${dark?'bg-ink-900/90 border-ink-700':'bg-white/90 border-slate-200'} backdrop-blur-md`}>
+          <div className="flex items-center gap-4">
+            <button onClick={()=>setMobileOpen(o=>!o)} className={`lg:hidden w-9 h-9 flex items-center justify-center rounded-xl border text-lg ${dark?'bg-ink-800 border-ink-700':'bg-white border-slate-200'}`}>☰</button>
+            <div>
+              <h1 className="font-display text-xl font-light">
+                {title.split(' ').map((w,i)=>i===1?<span key={i} className="gold-text">{' '}{w}</span>:<span key={i}>{w}{' '}</span>)}
+              </h1>
+              <p className={`text-xs mt-0.5 ${dark?'text-ink-500':'text-slate-400'}`}>{subtitle}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button onClick={()=>setDark(d=>!d)}
+              className={`w-9 h-9 flex items-center justify-center rounded-xl border text-base transition-colors ${dark?'bg-ink-800 border-ink-700 hover:border-ink-500':'bg-white border-slate-200 hover:border-slate-300'}`}>
+              {dark?'☀':'☾'}
+            </button>
+            {role==='admin' && (
+              <button onClick={exportCSV}
+                className="hidden sm:flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium bg-gold-500/10 border border-gold-500/20 text-gold-400 hover:bg-gold-500/20 transition-colors">
+                ↓ Export CSV
+              </button>
+            )}
+          </div>
+        </header>
+
+        {/* Content */}
+        <main className="flex-1 p-6">
+          {page==='overview' && <OverviewPage transactions={transactions} dark={dark}/>}
+          {page==='transactions' && <TransactionsPage transactions={transactions} role={role} onAdd={()=>setModal({mode:'add'})} onEdit={tx=>setModal({mode:'edit',tx})} onDelete={handleDelete}/>}
+          {page==='insights' && <InsightsPage transactions={transactions} dark={dark}/>}
+        </main>
+      </div>
+
+      {/* Modal */}
+      {modal && <Modal editTx={modal.mode==='edit'?modal.tx:null} onClose={()=>setModal(null)} onSave={handleSave}/>}
+
+      {/* Toasts */}
+      <Toast toasts={toasts}/>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
